@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#075e54">
+    <link rel="manifest" href="manifest.json">
+    <link rel="apple-touch-icon" href="icon-fluxo.svg">
+    <link rel="icon" type="image/svg+xml" href="icon-fluxo.svg">
+    <title>Fluxo Tech — Mensagens</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Segoe UI', sans-serif; }
+        body { background: #0b141a; color: #e9edef; padding: 15px; max-width: 480px; margin: 0 auto; }
+        .install-box { text-align: center; padding: 10px 0; }
+        .btn-instalar { background: #00a884; color: #fff; border: none; padding: 10px 20px; border-radius: 20px; font-size: 15px; font-weight: bold; cursor: pointer; }
+        .oculto { display: none !important; }
+        h1 { color: #00a884; text-align: center; margin-bottom: 20px; font-size: 20px; }
+        .msg { background: #202c33; padding: 15px; border-radius: 10px; margin-bottom: 12px; border-left: 4px solid #00a884; }
+        .msg.nova { border-left-color: #ff9800; background: #1e2a31; }
+        .nome { font-weight: bold; color: #00a884; font-size: 15px; margin-bottom: 5px; }
+        .dados { font-size: 13px; color: #8696a0; margin-bottom: 10px; }
+        .texto { font-size: 14px; line-height: 1.5; margin-bottom: 10px; }
+        .midia { max-width: 200px; border-radius: 8px; margin: 8px 0; width: 100%; }
+        .audio-player { width: 200px; margin: 8px 0; }
+        .hora { font-size: 12px; color: #667781; text-align: right; }
+        .botoes { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+        .btn { padding: 8px 14px; border: none; border-radius: 6px; font-size: 13px; cursor: pointer; }
+        .btn-wpp { background: #00a884; color: #fff; }
+        .btn-lida { background: #2a3942; color: #e9edef; }
+        .senha-tela { text-align: center; margin-top: 120px; }
+        .senha-tela h2 { color: #00a884; margin-bottom: 25px; }
+        .senha-tela input { padding: 15px; font-size: 16px; border-radius: 8px; border: none; width: 290px; margin-bottom: 15px; background: #202c33; color: #fff; }
+        .senha-tela button { padding: 15px 35px; background: #00a884; color: #fff; border: none; border-radius: 8px; font-size: 16px; cursor: pointer; }
+    </style>
+</head>
+<body>
+
+<div class="install-box" id="caixaInstalar">
+    <button class="btn-instalar" id="btnInstalar">📲 INSTALAR APLICATIVO</button>
+</div>
+
+<div id="telaSenha" class="senha-tela">
+    <h2>🔐 Fluxo Tech — Mensagens</h2>
+    <input type="password" id="senha" placeholder="Digite a senha...">
+    <button onclick="entrar()">Entrar</button>
+</div>
+
+<div id="telaMensagens" class="oculto">
+    <h1>📬 Caixa de Entrada</h1>
+    <div id="lista"></div>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-storage-compat.js"></script>
+<script>
+const firebaseConfig = {
+  apiKey: "AIzaSyAl3aKhXjAuME_gcDld3Tbu8ru2slUeS0o",
+  authDomain: "fluxo-tech2005.firebaseapp.com",
+  databaseURL: "https://fluxo-tech2005-default-rtdb.firebaseio.com",
+  projectId: "fluxo-tech2005",
+  storageBucket: "fluxo-tech2005.firebasestorage.app",
+  messagingSenderId: "789289943112",
+  appId: "1:789289943112:web:912d08f32b48d3c24e987d"
+};
+firebase.initializeApp(firebaseConfig);
+const db = firebase.database();
+const SENHA = "1"; // ← TROCA A SENHA AQUI!
+const SEU_WHATSAPP = "556798381864";
+
+if ('Notification' in window) Notification.requestPermission();
+const statusRef = db.ref('status/atendente');
+const agora = () => new Date().toLocaleString('pt-BR');
+
+function entrar(){
+    if(document.getElementById('senha').value === SENHA){
+        document.getElementById('telaSenha').classList.add('oculto');
+        document.getElementById('telaMensagens').classList.remove('oculto');
+        statusRef.set({ online: true, ultimoVisto: agora() });
+        window.addEventListener('beforeunload', () => statusRef.set({ online: false, ultimoVisto: agora() }));
+        document.addEventListener('visibilitychange', () => {
+            if(document.hidden) statusRef.set({ online: false, ultimoVisto: agora() });
+            else statusRef.set({ online: true, ultimoVisto: agora() });
+        });
+        carregar();
+    } else alert("⚠️ Senha errada!");
+}
+
+function carregar(){
+    db.ref('mensagens').orderByChild('data').limitToLast(50).on('value', snap => {
+        const d = snap.val()||{};
+        let html = "";
+        Object.entries(d).reverse().forEach(([id,msg])=>{
+            if(msg.de!=="cliente") return;
+            const ehNova = msg.lida === false;
+            let conteudo = "";
+            if(msg.tipo==="imagem") conteudo = `<img src="${msg.arquivo}" class="midia">`;
+            else if(msg.tipo==="video") conteudo = `<video src="${msg.arquivo}" class="midia" controls></video>`;
+            else if(msg.tipo==="audio") conteudo = `<audio src="${msg.arquivo}" class="audio-player" controls>`;
+            else if(msg.tipo==="localizacao") conteudo = `<a href="${msg.arquivo}" target="_blank" style="color:#90caf9">📍 Ver no Google Maps</a>`;
+            
+            html += `<div class="msg ${ehNova?'nova':''}">
+                <div class="nome">👤 ${msg.nome||'Sem nome'}</div>
+                <div class="dados">📞 ${msg.telefone||'Não informado'}</div>
+                ${conteudo}
+                <div class="texto">${(msg.texto||'').replace(/</g,"&lt;")}</div>
+                <div class="hora">${msg.data||''}</div>
+                <div class="botoes">
+                    <button class="btn btn-wpp" onclick="responder('${id}','${msg.nome}','${(msg.texto||'').replace(/'/g,"\\'")}','${msg.arquivo||''}')">💬 Responder</button>
+                    ${ehNova?`<button class="btn btn-lida" onclick="marcarLida('${id}')">✓ Lida</button>`:''}
+                </div>
+            </div>`;
+
+            if(ehNova && Notification.permission==='granted'){
+                new Notification("🔔 NOVA MENSAGEM — Fluxo Tech",{
+                    body:`${msg.nome}: ${(msg.texto||'').substring(0,50)}...`,
+                    icon:"icon-fluxo.svg"
+                });
+            }
+        });
+        document.getElementById('lista').innerHTML = html;
+    });
+}
+
+function marcarLida(id){ db.ref('mensagens/'+id+'/lida').set(true); }
+function responder(id,nome,texto,arq){
+    marcarLida(id);
+    const m = arq?`${texto}\n🔗 ${arq}`:texto;
+    window.open(`https://wa.me/${SEU_WHATSAPP}?text=${encodeURIComponent(`Olá ${nome}! Recebi sua mensagem:\n"${m}"\nEm que posso ajudar? 😊`)}`,'_blank');
+}
+
+let deferredPrompt;
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredPrompt=e;});
+document.getElementById('btnInstalar').addEventListener('click',async()=>{
+    if(deferredPrompt){
+        deferredPrompt.prompt();
+        const {outcome}=await deferredPrompt.userChoice;
+        if(outcome==='accepted') document.getElementById('caixaInstalar').classList.add('oculto');
+    }
+});
+if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+        navigator.serviceWorker.register('sw.js');
+    });
+}
+</script>
+</body>
+</html>
